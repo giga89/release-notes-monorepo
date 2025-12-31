@@ -1,0 +1,60 @@
+stages:
+  - build
+  - publish
+
+# Cache pandoc if possible, though using the docker image is standard
+variables:
+  JFROG_URL: "https://tuo-jfrog-instance.jfrog.io/artifactory"
+  REPO_JFROG: "release-notes-generic-local"
+
+# Job: Converti MD in HTML
+generate_release_notes:
+  stage: build
+  image: pandoc/core:3.1
+  script:
+    # Estraiamo le informazioni dal TAG. Formato atteso: nome-prodotto/vX.Y.Z-env
+    # Esempio: prodotto-alpha/v1.2.0-qa
+    - echo "Processing Tag: $CI_COMMIT_TAG"
+    
+    - export PRODUCT_NAME=$(echo $CI_COMMIT_TAG | cut -d'/' -f1)
+    - export VERSION=$(echo $CI_COMMIT_TAG | cut -d'/' -f2)
+    
+    - echo "Product: $PRODUCT_NAME"
+    - echo "Version: $VERSION"
+
+    # Rendiamo eseguibile lo script (in caso di permessi persi su git)
+    - chmod +x scripts/convert.sh
+    
+    # Eseguiamo la conversione
+    - ./scripts/convert.sh "$PRODUCT_NAME" "$VERSION"
+    
+  artifacts:
+    paths:
+      - public/
+    expire_in: 1 week
+  rules:
+    # Esegui solo se è un tag che contiene uno slash "/"
+    - if: '$CI_COMMIT_TAG =~ /.*\/.*/'
+
+# Job: Pubblica su JFrog
+publish_to_jfrog:
+  stage: publish
+  image: listmonk/jfrog-cli-go:latest
+  needs: ["generate_release_notes"]
+  script:
+    - echo "Publishing to JFrog..."
+    
+    # Configurazione Dummy - DA SOSTITUIRE CON LE TUE VARIABILI CI/CD NASCOSTE
+    # jf config add my-server --url=$JFROG_URL --user=$JFROG_USER --password=$JFROG_API_KEY
+    
+    # Esempio di upload.
+    # Carichiamo tutta la cartella 'public' mantenendo la struttura interna.
+    # public/prodotto-alpha/v1.2.0-qa/index.html -> repo/prodotto-alpha/v1.2.0-qa/index.html
+    
+    # jf rt upload "public/*" "$REPO_JFROG/" --flat=false --server-id=my-server
+    
+    - echo "✅ Upload simulato completato."
+    - ls -R public/
+    
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /.*\/.*/'
